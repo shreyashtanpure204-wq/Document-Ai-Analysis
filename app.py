@@ -393,25 +393,28 @@ def get_openai_client():
         )
     return OpenAI(api_key=API_KEY)
 
-
-def ask_ai(system_prompt, user_prompt, max_tokens=4000):
+def ask_ai(system_prompt, user_prompt, max_tokens=4000, json_mode=False):
     client = get_openai_client()
 
-    response = client.chat.completions.create(
-        model="gpt-4o-mini",
-        messages=[
+    request_params = {
+        "model": "gpt-4o-mini",
+        "messages": [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_prompt},
         ],
-        temperature=0.2,
-        max_tokens=max_tokens,
-    )
+        "temperature": 0.2,
+        "max_tokens": max_tokens,
+    }
+
+    if json_mode:
+        request_params["response_format"] = {
+            "type": "json_object"
+        }
+
+    response = client.chat.completions.create(**request_params)
 
     return response.choices[0].message.content or ""
 
-
-
- 
 # ==========================================================
 # 4. COMPANY BRANDING / TOP NAVIGATION
 # ==========================================================
@@ -750,18 +753,25 @@ Return JSON only.
                         "page references.\n\n"
                         + st.session_state.document_text[:40000]
                     ),
-                    max_tokens=5000
+                    max_tokens=5000,
+                    json_mode=True
                 )
+                result = result.strip()
 
+                if result.startswith("```"):
+                    result = result.split("\n", 1)[1]
+                    if result.endswith("```"):
+                        result = result[:-3].strip()
+
+                
                 st.session_state.analysis = json.loads(result)
                 st.session_state.chat_history = []
 
-            except json.JSONDecodeError:
-                st.error(
-                    "The AI response was not valid JSON. "
-                    "Please click Analyze Document again."
-                )
-
+            except json.JSONDecodeError as e:
+                st.error(f"JSON parsing failed: {e}")
+                st.text("AI response received:")
+                st.code(result[:3000])
+                
             except Exception as e:
                 st.error(f"Analysis failed: {e}")
 
